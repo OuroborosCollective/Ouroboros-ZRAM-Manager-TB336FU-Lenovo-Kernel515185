@@ -16,6 +16,22 @@ allein erzeugt.
   vorgesehen, nicht als bereits bestandenes Ergebnis.
 - Geraet, Shizuku, ADB, Swap-Aktivierung und Labor: nicht ausgefuehrt.
 
+## CI- und Export-Stand
+
+- Vor dem Export-Härtungs-Commit stand `main` auf `c3e34f1775d415e05a21ff47c29f82fe712637af`.
+  `host-checks` #1 war erfolgreich; `android-build-and-emulator` #1 wurde zuletzt als
+  laufend angezeigt. Ein Android-, Emulator- oder APK-Erfolg ist dadurch nicht belegt.
+- Der Export-Snapshot-Fix und der CI-Hinweis `chmod +x ./gradlew` sind mit diesem
+  Integrationsstand enthalten. Der neue Android-Lauf ist ein eigener, noch abzuwartender
+  Nachweis und wird nicht vorweggenommen.
+- Der Export pausiert periodische Callbacks während der Vorschau, ohne das Live-Fenster
+  zu schliessen. SAF verwendet ausschliesslich den vorher validierten Payload. Sample-,
+  Baseline- und Boot-Bindung werden erneut geprueft; echte Quellen-, Mess- oder
+  Baseline-Aenderungen invalidieren den Export. Abbruch, Fehler und Ergebniswege räumen
+  Snapshot und Picker-Flag auf. Ein neuer Live-Fensterstart erfolgt nach der Rückkehr.
+- Diese Lebenszyklus-Änderung ist statisch geprueft, aber noch nicht durch einen echten
+  Android-Lauf verifiziert. Sie wird nicht als Runtime-Erfolg ausgegeben.
+
 ## Implementierte Integrationsgrenzen
 
 - Feste Node- und Kommando-Allow-Lists, bounded reads und kein caller-supplied Pfad.

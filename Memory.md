@@ -18,3 +18,11 @@
   `sh -n`, SHA256SUMS, XML/Ressourcen und Java-Lexical-Balance bestanden;
   Sensitive-Content-Audit ohne bestaetigte sensible Werte und keine rohen Archive.
   Kein JDK-/Gradle-/Android-/ADB-/Geraetenachweis; P5-P7 bleiben gesperrt.
+- 2026-12-31 Export-Härtung im lokalen Arbeitsstand nach `c3e34f1`: SAF verwendet
+  einen validierten Snapshot mit Sample-, Baseline- und Boot-Bindung. Die periodische
+  Messung pausiert während der Vorschau, ohne das Live-Fenster zu schließen. Eine
+  echte Quellen-, Mess- oder Baseline-Änderung invalidiert den Snapshot; Abbruch und
+  alle Ergebniswege räumen ihn auf. Der Android-Workflow setzt `gradlew` vor dem
+  Build ausdrücklich ausführbar. Host: 25 Python-Tests, `sh -n`, SHA256SUMS,
+  XML/Ressourcen, 22/22 IDs und Java-Lexical-Balance bestanden. Lokal stehen ein
+  echter Java-/Android-/Emulator-/Geraetenachweis noch aus; CI wird separat ausgewiesen.

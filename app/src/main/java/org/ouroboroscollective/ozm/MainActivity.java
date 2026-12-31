@@ -2,7 +2,6 @@ package org.ouroboroscollective.ozm;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.os.Bundle;
@@ -82,7 +81,12 @@ public final class MainActivity extends Activity {
     private int periodicGeneration;
     private boolean manualRunning;
     private boolean exportInFlight;
+    private boolean exportPickerOpen;
     private byte[] pendingExportPayload;
+    private SampleCodec.Sample pendingExportSample;
+    private SampleCodec.Sample pendingExportBaseline;
+    private BootBinding pendingExportBaselineBoot;
+    private BootBinding pendingExportBinding;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -113,7 +117,10 @@ public final class MainActivity extends Activity {
 
         measureButton.setOnClickListener(v -> manualMeasure());
         startButton.setOnClickListener(v -> startPeriodic(bridge.isConnected()));
-        stopButton.setOnClickListener(v -> stopPeriodic());
+        stopButton.setOnClickListener(v -> {
+            invalidateExportSnapshot();
+            stopPeriodic();
+        });
         findViewById(R.id.connect_button).setOnClickListener(v -> bridge.connect());
         findViewById(R.id.disconnect_button).setOnClickListener(v -> bridge.disconnect());
         findViewById(R.id.baseline_button).setOnClickListener(v -> saveBaseline());
@@ -128,6 +135,13 @@ public final class MainActivity extends Activity {
         super.onStart();
         started = true;
         if (sampling == null) sampling = new SamplingSession();
+        if (exportPickerOpen) {
+            // The result callback owns the transition back from SAF. Do not start a
+            // new sampling window before that callback has validated the snapshot.
+            stopButton.setEnabled(false);
+            startButton.setEnabled(true);
+            return;
+        }
         try {
             bridge.start();
         } catch (RuntimeException e) {
@@ -143,6 +157,9 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        // Only the SAF picker is allowed to pause a validated export snapshot. Any
+        // other background transition invalidates it before the window is closed.
+        if (!exportPickerOpen) invalidateExportSnapshot();
         started = false;
         stopPeriodic();
         try {
@@ -155,6 +172,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        clearExportSnapshot();
         periodicGeneration++;
         if (bridge != null) {
             try {
@@ -198,39 +216,50 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != ExportWriter.REQUEST_CREATE_DOCUMENT) return;
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            pendingExportPayload = null;
-            showStorageMessage(getString(R.string.export_cancelled));
-            return;
-        }
-        if (exportInFlight || destroyed) return;
-        final byte[] payload;
         try {
-            payload = pendingExportPayload != null ? pendingExportPayload : exportPayload();
-            pendingExportPayload = null;
-        } catch (IOException e) {
-            showError(e);
-            return;
-        }
-        exportInFlight = true;
-        final Intent resultData = data;
-        if (!executeIo(() -> {
-            try {
-                ExportWriter.Result result = ExportWriter.write(this, resultData.getData(), payload);
-                main.post(() -> {
-                    exportInFlight = false;
-                    if (!destroyed) showExportResult(result);
-                });
-            } catch (Exception e) {
-                main.post(() -> {
-                    exportInFlight = false;
-                    if (!destroyed) showError(e);
-                });
+            if (destroyed) return;
+            if (!exportPickerOpen) {
+                // A source or lifecycle callback invalidated the preview while SAF was
+                // open. Never fall back to a freshly encoded payload here.
+                showStorageMessage(getString(R.string.export_source_changed));
+                return;
             }
-        })) {
-            exportInFlight = false;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                showStorageMessage(getString(R.string.export_cancelled));
+                return;
+            }
+            if (exportInFlight || destroyed) return;
+            if (!exportSnapshotValid()) {
+                showStorageMessage(getString(R.string.export_source_changed));
+                return;
+            }
+            // The picker may have stopped this activity. Use only the payload that was
+            // validated before SAF, and only while all source references are unchanged.
+            final byte[] payload = pendingExportPayload.clone();
+            exportInFlight = true;
+            final Intent resultData = data;
+            if (!executeIo(() -> {
+                try {
+                    ExportWriter.Result result = ExportWriter.write(
+                            this, resultData.getData(), payload);
+                    main.post(() -> {
+                        exportInFlight = false;
+                        if (!destroyed) showExportResult(result);
+                    });
+                } catch (Exception e) {
+                    main.post(() -> {
+                        exportInFlight = false;
+                        if (!destroyed) showError(e);
+                    });
+                }
+            })) {
+                exportInFlight = false;
+            }
+            if (destroyed) exportInFlight = false;
+        } finally {
+            clearExportSnapshot();
+            resumeAfterExportPicker();
         }
-        if (destroyed) exportInFlight = false;
     }
 
     private void applyWindowInsets() {
@@ -329,6 +358,7 @@ public final class MainActivity extends Activity {
 
     private void startPeriodic(boolean shell) {
         if (!started || destroyed || sampling == null) return;
+        invalidateExportSnapshot();
         stopPeriodic();
         // Every explicit periodic start begins a new continuous observation window.
         // Older samples remain historical and cannot be compared across this boundary.
@@ -392,6 +422,7 @@ public final class MainActivity extends Activity {
 
     private void manualMeasure() {
         if (manualRunning || !started || destroyed) return;
+        invalidateExportSnapshot();
         final boolean shell = bridge.isConnected();
         if (!periodicActive && !liveWindowClosed && liveSourceShell != shell)
             stopPeriodic();
@@ -449,7 +480,12 @@ public final class MainActivity extends Activity {
         main.post(() -> {
             if (destroyed) return;
             bridgeStatus.setText(getString(R.string.bridge_state, state.name(), detail));
+            // stop() explicitly reports STOPPED while onStop is tearing down the old
+            // generation. It must not invalidate a SAF snapshot or a newer window.
+            if (state == ShizukuBridge.State.LOCAL && "STOPPED".equals(detail)) return;
             if (!started) return;
+            // A real source transition invalidates the preview.
+            invalidateExportSnapshot();
             if (state == ShizukuBridge.State.CONNECTED && periodicActive && !periodicShell)
                 startPeriodic(true);
             else if (state != ShizukuBridge.State.CONNECTED && periodicActive && periodicShell)
@@ -472,6 +508,7 @@ public final class MainActivity extends Activity {
         // A source, session, build, or boot change must not silently delete a user-marked
         // baseline. Comparison and export perform their own binding checks and return
         // UNKNOWN instead of turning an incompatible historical value into a current one.
+        if (lastSample != sample) invalidateExportSnapshot();
         lastSample = sample;
         String displayError = error == null ? null : errorLabel(error);
         deviceStatus.setText(getString(R.string.device_state,
@@ -590,6 +627,7 @@ public final class MainActivity extends Activity {
             showStorageMessage(getString(R.string.no_live_baseline));
             return;
         }
+        invalidateExportSnapshot();
         final BootBinding boot = BootBinding.current();
         if (!hasIdentityBinding(current, boot)) {
             showStorageMessage(getString(R.string.baseline_identity_unknown));
@@ -605,6 +643,7 @@ public final class MainActivity extends Activity {
                     if (destroyed) return;
                     if (windowGeneration == liveWindowGeneration
                             && !restored && !liveWindowClosed) {
+                        invalidateExportSnapshot();
                         baseline = saved.baseline();
                         baselineBoot = boot;
                         restored = false;
@@ -702,20 +741,34 @@ public final class MainActivity extends Activity {
     }
 
     private void previewExport() {
-        final byte[] payload;
+        if (exportInFlight || exportPickerOpen || manualRunning) {
+            showStorageMessage(getString(R.string.export_in_progress));
+            return;
+        }
+        final SampleCodec.Sample current = lastSample;
+        final SampleCodec.Sample marked = baseline;
+        final BootBinding boot = baselineBoot;
         try {
-            payload = exportPayload();
+            // Capture one immutable preview snapshot. The result path never re-encodes
+            // after SAF, because the picker can stop the activity and close the window.
+            PreparedExport prepared = prepareExport();
+            pendingExportPayload = prepared.payload();
+            pendingExportSample = current;
+            pendingExportBaseline = marked;
+            pendingExportBaselineBoot = boot;
+            pendingExportBinding = prepared.binding();
         } catch (IOException e) {
+            clearExportSnapshot();
             showError(e);
             return;
         }
-        SampleCodec.Sample current = lastSample;
         int errors = 0;
         List<SampleCodec.Sample> previewSeries = new ArrayList<>();
-        if (baseline != null) previewSeries.add(baseline);
+        if (marked != null) previewSeries.add(marked);
         try {
             previewSeries.addAll(exportSamples(current));
         } catch (IOException e) {
+            clearExportSnapshot();
             showError(e);
             return;
         }
@@ -724,24 +777,112 @@ public final class MainActivity extends Activity {
                 if (field.status() != SampleStatus.OK) errors++;
         String preview = getString(R.string.export_preview, BuildConfig.VERSION_NAME,
                 current.build(), current.session(), current.seq(), errors);
-        pendingExportPayload = payload;
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.export)
                 .setMessage(preview)
-                .setPositiveButton(R.string.export, (dialog, which) -> {
+                .setPositiveButton(R.string.export, (ignored, which) -> {
+                    if (!exportSnapshotValid()) {
+                        clearExportSnapshot();
+                        showStorageMessage(getString(R.string.export_source_changed));
+                        resumeAfterExportPicker();
+                        return;
+                    }
+                    exportPickerOpen = true;
                     try {
                         startActivityForResult(ExportWriter.createDocumentIntent(),
                                 ExportWriter.REQUEST_CREATE_DOCUMENT);
-                    } catch (ActivityNotFoundException e) {
+                    } catch (RuntimeException e) {
+                        clearExportSnapshot();
+                        resumeAfterExportPicker();
                         showError(e);
                     }
                 })
-                .setNegativeButton(android.R.string.cancel, (dialog, which) ->
-                        pendingExportPayload = null)
-                .show();
+                .setNegativeButton(android.R.string.cancel, (ignored, which) -> {
+                    clearExportSnapshot();
+                    resumeAfterExportPicker();
+                })
+                .setOnCancelListener(ignored -> {
+                    clearExportSnapshot();
+                    resumeAfterExportPicker();
+                })
+                .create();
+        // Freeze only periodic callbacks. The continuous live window remains open so
+        // the validated snapshot can survive the later SAF onStop transition.
+        pausePeriodicForExport();
+        try {
+            dialog.show();
+        } catch (RuntimeException e) {
+            clearExportSnapshot();
+            resumeAfterExportPicker();
+            showError(e);
+        }
     }
 
-    private byte[] exportPayload() throws IOException {
+    private boolean exportSnapshotValid() {
+        if (pendingExportPayload == null || pendingExportPayload.length == 0
+                || pendingExportSample == null || pendingExportSample != lastSample
+                || pendingExportBaseline != baseline
+                || !sameBootBinding(pendingExportBaselineBoot, baselineBoot))
+            return false;
+        if (restored) return sameBootBinding(pendingExportBinding, baselineBoot);
+        BootBinding currentBoot = BootBinding.current();
+        return pendingExportBinding != null && pendingExportBinding.same(currentBoot)
+                && hasIdentityBinding(lastSample, currentBoot)
+                && (baseline == null || (baselineBoot != null && baselineBoot.same(currentBoot)));
+    }
+
+    private static boolean sameBootBinding(BootBinding first, BootBinding second) {
+        if (first == second) return true;
+        if (first == null || second == null) return false;
+        String firstHash = first.storageHash();
+        String secondHash = second.storageHash();
+        return firstHash == null ? secondHash == null : firstHash.equals(secondHash);
+    }
+
+    /** Invalidates the preview without losing the SAF result transition state. */
+    private void invalidateExportSnapshot() {
+        pendingExportPayload = null;
+        pendingExportSample = null;
+        pendingExportBaseline = null;
+        pendingExportBaselineBoot = null;
+        pendingExportBinding = null;
+    }
+
+    private void clearExportSnapshot() {
+        exportPickerOpen = false;
+        invalidateExportSnapshot();
+    }
+
+    /** Stops new periodic callbacks without closing the current observation window. */
+    private void pausePeriodicForExport() {
+        if (!periodicActive) return;
+        periodicActive = false;
+        periodicGeneration++;
+        if (sampling != null) sampling.stopPeriodic();
+        stopButton.setEnabled(false);
+        startButton.setEnabled(true);
+    }
+
+    /** Resumes the normal visible-window behavior after an SAF result, if needed. */
+    private void resumeAfterExportPicker() {
+        if (destroyed || !started || exportPickerOpen) return;
+        try {
+            bridge.start();
+        } catch (RuntimeException e) {
+            bridgeStatus.setText(getString(R.string.bridge_state,
+                    ShizukuBridge.State.OFFLINE.name(), "SHIZUKU_LISTENER_FAILED"));
+        }
+        if (!restored) {
+            if (!periodicActive) startPeriodic(bridge.isConnected());
+        } else {
+            stopButton.setEnabled(false);
+            startButton.setEnabled(true);
+        }
+    }
+
+    private record PreparedExport(byte[] payload, BootBinding binding) {}
+
+    private PreparedExport prepareExport() throws IOException {
         SampleCodec.Sample current = lastSample;
         if (current == null) throw new IOException("NO_EXPORT_SAMPLE");
         if (!restored) {
@@ -752,8 +893,10 @@ public final class MainActivity extends Activity {
                     || (baseline != null && baseline.timeNanos() < liveWindowStartedNanos))
                 throw new IOException("MEASUREMENT_GAP");
         }
-        return ExportWriter.encode(BuildConfig.VERSION_NAME, baseline,
-                exportSamples(current), exportBinding(current));
+        BootBinding binding = exportBinding(current);
+        byte[] payload = ExportWriter.encode(BuildConfig.VERSION_NAME, baseline,
+                exportSamples(current), binding);
+        return new PreparedExport(payload, binding);
     }
 
     private BootBinding exportBinding(SampleCodec.Sample current) throws IOException {
@@ -795,6 +938,7 @@ public final class MainActivity extends Activity {
             showStorageMessage(getString(R.string.stored_invalid));
             return;
         }
+        invalidateExportSnapshot();
         stopPeriodic();
         List<SampleCodec.Sample> series = new ArrayList<>();
         series.add(selected.baseline());
@@ -811,6 +955,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmDelete() {
+        invalidateExportSnapshot();
         new AlertDialog.Builder(this)
                 .setTitle(R.string.delete)
                 .setMessage(R.string.delete_confirmation)
@@ -819,6 +964,7 @@ public final class MainActivity extends Activity {
                         int count = await(store.deleteAll());
                         main.post(() -> {
                             if (destroyed) return;
+                            invalidateExportSnapshot();
                             baseline = null;
                             baselineBoot = null;
                             selectedStoredId = null;

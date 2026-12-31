@@ -95,7 +95,10 @@ Das persistierte Sample-Payload und der Export enthalten kein `boot_hash`;
 Live-Vergleich und Live-Export verlangen eine gueltige aktuelle Identität und
 ein kontinuierliches Messfenster. Stop, Neustart, Quellenwechsel und manuelle
 Messung nach Stop machen den alten Stand historisch; Zeitluecken werden mit
-`MEASUREMENT_GAP` abgelehnt. Exportdateien enthalten keine Boot-Hashes, Dateipfade,
+`MEASUREMENT_GAP` abgelehnt. Während der Exportvorschau pausiert die periodische
+Abfrage, ohne das Live-Fenster zu schliessen; SAF schreibt nur den validierten Snapshot.
+Quellen-, Mess- oder Baseline-Aenderungen invalidieren ihn. Exportdateien enthalten
+keine Boot-Hashes, Dateipfade,
 Seriennummern, MAC-/IP-Adressen, Kopplungscodes, Logcat-Inhalte oder App-Listen.
 Erlaubte Build- und Geraete-Metadaten wie `build_hash`, `device_model` und `device_sdk`
 bleiben als identitaetsgebundene Diagnosefelder sichtbar.

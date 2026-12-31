@@ -51,6 +51,8 @@
     <string name="stored_invalid">Diese Sitzung ist nicht lesbar.</string>
     <string name="export_preview">Exportvorschau: App %1$s, Build %2$s, Sitzung %3$d, Sequenz %4$d, Fehlzustände %5$d. Keine Rohpfade, Serialnummern, Netzwerkadressen oder Logcat-Inhalte.</string>
     <string name="export_cancelled">Export abgebrochen. Interner Stand unverändert.</string>
+    <string name="export_source_changed">Export abgebrochen: Messstand, Quelle oder Baseline hat sich geändert. Bitte erneut vorschauen.</string>
+    <string name="export_in_progress">Ein Export oder eine Messung ist bereits aktiv.</string>
     <string name="export_verified">Export geschrieben und zurückgelesen. Bytes %1$d, SHA-256 %2$s</string>
     <string name="export_not_verified">Export geschrieben, nicht verifiziert. Status %1$s, Bytes %2$d</string>
     <string name="delete_confirmation">Nur die intern gemerkten Sitzungen löschen? Exportierte Kopien bleiben unverändert.</string>

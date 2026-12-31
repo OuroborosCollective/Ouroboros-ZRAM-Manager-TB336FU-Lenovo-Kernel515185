@@ -31,6 +31,8 @@ jobs:
           arch: x86_64
           script: |
             set -eu
+            # The source archive can contain gradlew without its executable bit.
+            chmod +x ./gradlew
             python3 -c 'import sys; assert sys.version_info >= (3, 11)'
             ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
             ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
