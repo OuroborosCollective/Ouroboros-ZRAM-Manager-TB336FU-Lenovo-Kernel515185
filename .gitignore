@@ -1,0 +1,14 @@
+local.properties
+.gradle/
+**/build/
+*.jks
+*.keystore
+bugreport-*.zip
+messung-a.json
+*.jsonl
+out/
+gradle/wrapper/gradle-wrapper.jar
+gradle/wrapper/gradle-wrapper.jar.tmp
+*.apk
+*.aab
+.DS_Store

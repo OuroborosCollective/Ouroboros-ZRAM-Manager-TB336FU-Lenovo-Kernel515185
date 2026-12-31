@@ -1,0 +1,4 @@
+-keep class org.ouroboroscollective.ozm.ShellProbe { public <init>(android.content.Context); *; }
+-keep class org.ouroboroscollective.ozm.IReadProbe { *; }
+-keepclassmembers class org.ouroboroscollective.ozm.ShellProbe { *; }
+-dontwarn rikka.shizuku.**

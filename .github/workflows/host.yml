@@ -1,0 +1,41 @@
+name: host-checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Python parser and negative tests
+        run: python3 -B -m unittest discover -s tests -v
+      - name: POSIX shell syntax
+        run: sh -n tools/tablet-read.sh
+      - name: Compile pure Java core and host checks
+        run: |
+          rm -rf out
+          mkdir -p out
+          javac --release 17 -d out core/src/main/java/org/ouroboroscollective/ozm/core/*.java tests/CoreCheck.java tests/CoreExtendedCheck.java
+      - name: Run host Java checks
+        run: |
+          java -cp out CoreCheck
+          java -cp out CoreExtendedCheck
+      - name: Verify reference file hashes
+        run: sha256sum -c SHA256SUMS

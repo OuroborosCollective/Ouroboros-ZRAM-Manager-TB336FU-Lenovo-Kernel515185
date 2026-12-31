@@ -1,0 +1,57 @@
+{
+  "build": "KNOWN_BUILD",
+  "kernelFlags": [
+    "CONFIG_SWAP=y",
+    "CONFIG_ARM64_4K_PAGES=y",
+    "CONFIG_ZRAM=m",
+    "# CONFIG_ZRAM_WRITEBACK is not set"
+  ],
+  "lines": {
+    "init.svc.adbd": 154763,
+    "mmd.enabled_aconfig": 155101,
+    "module": 66806,
+    "persist.sys.zram_wb_enabled": 155290,
+    "persist.sys.zram_wb_list": 155291,
+    "persist.sys.zram_wb_size": 155292,
+    "ro.boot.flash.locked": 155427,
+    "ro.boot.verifiedbootstate": 155449,
+    "ro.build.display.id": 155650,
+    "ro.build.type": 155657,
+    "ro.build.version.sdk": 155670,
+    "ro.debuggable": 155754,
+    "ro.product.model": 155886,
+    "ro.secure": 155937,
+    "stack": 124154
+  },
+  "lmkEventTimes": [
+    "12-31 15:02:59.715",
+    "12-31 15:03:00.798"
+  ],
+  "memKiB": {
+    "MemAvailable": 1168912,
+    "MemTotal": 3880664,
+    "SwapFree": 1523672,
+    "SwapTotal": 2872992,
+    "SwapUsed": 1349320
+  },
+  "properties": {
+    "init.svc.adbd": "stopped",
+    "mmd.enabled_aconfig": "false",
+    "persist.sys.zram_wb_enabled": "true",
+    "persist.sys.zram_wb_list": "1_2_4",
+    "persist.sys.zram_wb_size": "4G",
+    "ro.boot.flash.locked": "1",
+    "ro.boot.verifiedbootstate": "green",
+    "ro.build.display.id": "TB336FU_ROW_OPEN_USER_M1317.3_W_ZUI_17.5.10.271_ST_260616",
+    "ro.build.type": "user",
+    "ro.build.version.sdk": "36",
+    "ro.debuggable": "0",
+    "ro.product.model": "TB336FU",
+    "ro.secure": "1"
+  },
+  "schema": 1,
+  "sha256": "02a5e4f7e4d512ac925827af95ba6a8089665006e216d84957605a664b085744",
+  "source": "HISTORICAL_REPORT",
+  "swapAction": "UNVERIFIED",
+  "writes": false
+}
