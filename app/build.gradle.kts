@@ -51,4 +51,7 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    // Nur fuer R8 beim Test-APK: androidx.test verweist auf Error-Prone-Annotationen,
+    // die sonst als fehlende Klassen gemeldet werden.
+    androidTestImplementation("com.google.errorprone:error_prone_annotations:2.28.0")
 }
