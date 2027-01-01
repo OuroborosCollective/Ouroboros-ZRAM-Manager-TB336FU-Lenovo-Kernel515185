@@ -80,6 +80,17 @@ jobs:
         run: |
           set -euo pipefail
           touch /tmp/android-build.log
+          # Lint-Textberichte mitschreiben: die Issue-Zusammenfassung soll die
+          # konkreten Regelverstoesse nennen, nicht nur den ersten Treffer.
+          for report in app/build/reports/lint-results-debug.txt app/build/reports/lint-results-release.txt; do
+            if [ -f "$report" ]; then
+              {
+                echo
+                echo "===== $report ====="
+                sed -n '1,400p' "$report"
+              } >> /tmp/android-build.log
+            fi
+          done
           {
             echo "Automatischer Android-Build-Nachweis für Commit \`$COMMIT_SHA\`."
             echo

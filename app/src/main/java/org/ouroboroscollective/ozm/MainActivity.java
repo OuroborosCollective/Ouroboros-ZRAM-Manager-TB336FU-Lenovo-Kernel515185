@@ -582,7 +582,10 @@ public final class MainActivity extends Activity {
                 trend = String.format(Locale.GERMANY, "%.3f %%", percent);
             }
         }
-        psiStatus.setText(getString(R.string.psi_state, some, full, trend));
+        // StringFormatMatches: psi_state erwartet %s; Long direkt zu uebergeben
+        // ist zwar lauffaehig, aber lint-fehlerhaft. Zahlen locale-neutral wandeln.
+        psiStatus.setText(getString(R.string.psi_state,
+                Long.toString(some), Long.toString(full), trend));
     }
 
     private String errorLabel(String code) {
