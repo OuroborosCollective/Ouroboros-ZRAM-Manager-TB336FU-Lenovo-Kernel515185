@@ -245,7 +245,7 @@ public final class SessionStore implements AutoCloseable {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(raw)).toString();
             JSONObject root = new JSONObject(text);
-            if (!root.keySet().equals(ROOT_KEYS) || root.getInt("schema") != SampleCodec.SCHEMA
+            if (!JsonKeys.of(root).equals(ROOT_KEYS) || root.getInt("schema") != SampleCodec.SCHEMA
                     || !id.equals(root.getString("id")))
                 throw new IOException("SCHEMA");
             String created = root.getString("createdUtc");

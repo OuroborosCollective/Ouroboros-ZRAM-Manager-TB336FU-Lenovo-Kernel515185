@@ -98,7 +98,7 @@ public final class SampleCodec {
             SampleStatus status = SampleStatus.valueOf(object.getString("status"));
             Set<String> expected = new HashSet<>(FIELD_BASE);
             if (status == SampleStatus.OK) expected.add("value");
-            if (!object.keySet().equals(expected))
+            if (!JsonKeys.of(object).equals(expected))
                 throw new IllegalArgumentException("Unknown field key");
             String value = null;
             if (status == SampleStatus.OK) {
@@ -164,7 +164,7 @@ public final class SampleCodec {
                 throw new IllegalArgumentException("No bounded JSON sample");
             try {
                 JSONObject object = new JSONObject(raw);
-                if (!object.keySet().equals(TOP_LEVEL)
+                if (!JsonKeys.of(object).equals(TOP_LEVEL)
                         || integer(object, "schema") != SCHEMA)
                     throw new IllegalArgumentException("Unknown schema or key");
                 Source source = Source.valueOf(object.getString("source"));
@@ -176,7 +176,7 @@ public final class SampleCodec {
                 if (fieldsObject.length() > 64)
                     throw new IllegalArgumentException("Too many fields");
                 Map<String, Field> fields = new java.util.HashMap<>();
-                for (String key : fieldsObject.keySet()) {
+                for (String key : JsonKeys.of(fieldsObject)) {
                     Object value = fieldsObject.get(key);
                     if (!(value instanceof JSONObject))
                         throw new IllegalArgumentException("Field type");
