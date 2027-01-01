@@ -139,6 +139,9 @@ jobs:
       - name: Smoke test - app launches and process stays alive
         run: |
           set -euo pipefail
+          # connectedDebugAndroidTest deinstalliert die App nach dem Lauf wieder,
+          # deshalb wird die Debug-APK fuer den Starttest erneut installiert.
+          adb install -r app/build/outputs/apk/debug/app-debug.apk | tee -a "$CI_LOG"
           adb shell am start -W -n org.ouroboroscollective.ozm/.MainActivity | tee -a "$CI_LOG"
           sleep 5
           pid="$(adb shell pidof org.ouroboroscollective.ozm | tr -d '\r')"
