@@ -67,14 +67,21 @@ jobs:
         run: |
           set -euo pipefail
           adb start-server
-          nohup emulator -avd "${AVD_NAME}" \
+          export PATH="${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
+          emulator_bin="${ANDROID_HOME}/emulator/emulator"
+          if [ ! -x "$emulator_bin" ]; then
+            echo "Emulator-Binary fehlt: $emulator_bin" | tee -a "$CI_LOG"
+            exit 1
+          fi
+          "$emulator_bin" -version 2>&1 | head -3 | tee -a "$CI_LOG"
+          nohup "$emulator_bin" -avd "${AVD_NAME}" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -accel on -camera-back none \
             > "$EMULATOR_LOG" 2>&1 &
-          deadline=$(( SECONDS + 600 ))
+          deadline=$(( SECONDS + 480 ))
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
             if [ "$SECONDS" -ge "$deadline" ]; then
-              echo 'Emulator-Boot nicht innerhalb von 600 s abgeschlossen' | tee -a "$CI_LOG"
+              echo 'Emulator-Boot nicht innerhalb von 480 s abgeschlossen' | tee -a "$CI_LOG"
               tail -n 200 "$EMULATOR_LOG" | tee -a "$CI_LOG"
               exit 1
             fi
