@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: android-${{ github.workflow }}-${{ github.ref }}
@@ -15,45 +16,172 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
+    env:
+      API_LEVEL: '36'
+      AVD_NAME: ozm-api36
+      SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+      BUILD_TOOLS: '35.0.0'
+      CI_LOG: /tmp/android-emulator.log
+      EMULATOR_LOG: /tmp/emulator-stdout.log
     steps:
       - name: Check out exact revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
       - name: Set up Java 17
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '17'
-      - name: Enable KVM for the API 36 emulator
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+
+      - name: Install platform, build tools, emulator and system image
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Build, test and run instrumentation on API 36 emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 36
-          arch: x86_64
-          emulator-boot-timeout: 900
-          script: |
-            set -eu
-            # The source archive can contain gradlew without its executable bit.
-            chmod +x ./gradlew
-            python3 -c 'import sys; assert sys.version_info >= (3, 11)'
-            ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-            ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest
-            sha256sum app/build/outputs/apk/debug/app-debug.apk
-            sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: Preserve build and test evidence
+          set -euo pipefail
+          sdkmanager --install \
+            "platforms;android-${API_LEVEL}" \
+            "build-tools;${BUILD_TOOLS}" \
+            'platform-tools' \
+            'emulator' \
+            "${SYSTEM_IMAGE}"
+          echo '--- installed packages ---' | tee -a "$CI_LOG"
+          sdkmanager --list_installed | sed -n '1,60p' | tee -a "$CI_LOG"
+
+      - name: Enable KVM acceleration
+        run: |
+          set -euo pipefail
+          ls -l /dev/kvm | tee -a "$CI_LOG"
+          sudo chmod 666 /dev/kvm
+
+      - name: Create AVD
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd -n "${AVD_NAME}" -k "${SYSTEM_IMAGE}" --force
+          avdmanager list avd | tee -a "$CI_LOG"
+
+      - name: Boot emulator and wait for boot completion
+        run: |
+          set -euo pipefail
+          adb start-server
+          nohup emulator -avd "${AVD_NAME}" \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on -camera-back none \
+            > "$EMULATOR_LOG" 2>&1 &
+          deadline=$(( SECONDS + 600 ))
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo 'Emulator-Boot nicht innerhalb von 600 s abgeschlossen' | tee -a "$CI_LOG"
+              tail -n 200 "$EMULATOR_LOG" | tee -a "$CI_LOG"
+              exit 1
+            fi
+            sleep 5
+          done
+          adb shell getprop ro.build.version.sdk | tee -a "$CI_LOG"
+          adb shell getprop ro.product.cpu.abi | tee -a "$CI_LOG"
+          adb shell wm size | tee -a "$CI_LOG"
+
+      - name: Build, debug unit tests and lint
+        run: |
+          set -uo pipefail
+          chmod +x ./gradlew
+          python3 -c 'import sys; assert sys.version_info >= (3, 11)'
+          ./gradlew --no-daemon --stacktrace --console=plain \
+            :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            2>&1 | tee -a "$CI_LOG"
+
+      - name: Release unit tests, lint and APK
+        run: |
+          set -uo pipefail
+          ./gradlew --no-daemon --stacktrace --console=plain \
+            :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+            2>&1 | tee -a "$CI_LOG"
+
+      - name: Instrumentation tests on the emulator
+        run: |
+          set -uo pipefail
+          ./gradlew --no-daemon --stacktrace --console=plain \
+            :app:connectedDebugAndroidTest 2>&1 | tee -a "$CI_LOG"
+
+      - name: Smoke test - app launches and process stays alive
+        run: |
+          set -euo pipefail
+          adb shell am start -W -n org.ouroboroscollective.ozm/.MainActivity | tee -a "$CI_LOG"
+          sleep 5
+          pid="$(adb shell pidof org.ouroboroscollective.ozm | tr -d '\r')"
+          test -n "$pid"
+          echo "App-Prozess laeuft nach dem Start (pid vorhanden)." | tee -a "$CI_LOG"
+          adb exec-out screencap -p > /tmp/screen-main.png
+          ls -l /tmp/screen-main.png | tee -a "$CI_LOG"
+
+      - name: APK hashes and manifest facts
+        if: always()
+        run: |
+          set -uo pipefail
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+            [ -f "$apk" ] || continue
+            sha256sum "$apk" | tee -a "$CI_LOG"
+            "${ANDROID_HOME}/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$apk" 2>/dev/null \
+              | grep -E '^(package|sdkVersion|targetSdkVersion|native-code|uses-permission)' \
+              | tee -a "$CI_LOG" || true
+          done
+
+      - name: Preserve build, test and runtime evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: android-build-evidence
+          name: android-emulator-evidence
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/reports/**
+            app/build/test-results/**
             app/build/outputs/androidTest-results/**
+            /tmp/screen-main.png
+            /tmp/android-emulator.log
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Publish sanitized failure summary as issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          touch "$CI_LOG"
+          for report in app/build/reports/lint-results-debug.txt app/build/reports/lint-results-release.txt; do
+            if [ -f "$report" ]; then
+              { echo; echo "===== $report ====="; sed -n '1,300p' "$report"; } >> "$CI_LOG"
+            fi
+          done
+          if [ -f "$EMULATOR_LOG" ]; then
+            { echo; echo '===== emulator stdout (tail) ====='; tail -n 200 "$EMULATOR_LOG"; } >> "$CI_LOG"
+          fi
+          if [ -d app/build/outputs/androidTest-results ]; then
+            while IFS= read -r -d '' xml; do
+              { echo; echo "===== $xml ====="; sed -n '1,200p' "$xml"; } >> "$CI_LOG"
+            done < <(find app/build/outputs/androidTest-results -name '*.xml' -print0 2>/dev/null | head -z -n 20)
+          fi
+          {
+            echo "Automatischer Emulator-Nachweis fuer Commit \`$COMMIT_SHA\`."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo '```text'
+            tail -c 55000 "$CI_LOG" \
+              | sed -E 's/\x1B\[[0-9;]*[mK]//g; s#/home/runner/work/[^ ]+#<workspace>#g; s#/opt/hostedtoolcache/[^ ]+#<toolcache>#g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email>/g; s/(ghp_|github_pat_)[A-Za-z0-9_]+/<token>/g'
+            echo '```'
+          } > /tmp/android-emulator-issue.md
+          title="CI emulator run failed: ${COMMIT_SHA:0:12}"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file /tmp/android-emulator-issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file /tmp/android-emulator-issue.md
+          fi
