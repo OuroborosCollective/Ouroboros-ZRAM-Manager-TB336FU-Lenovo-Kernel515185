@@ -57,6 +57,23 @@ jobs:
           ls -l /dev/kvm | tee -a "$CI_LOG"
           sudo chmod 666 /dev/kvm
 
+      - name: Install emulator runtime libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpulse0 libasound2t64 libxcomposite1 libxi6 libxtst6 libnss3 \
+            || sudo apt-get install -y --no-install-recommends \
+              libpulse0 libasound2 libxcomposite1 libxi6 libxtst6 libnss3
+          qemu="${ANDROID_HOME}/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          missing="$(ldd "$qemu" | grep 'not found' || true)"
+          if [ -n "$missing" ]; then
+            echo "Fehlende Bibliotheken fuer den Emulator:" | tee -a "$CI_LOG"
+            echo "$missing" | tee -a "$CI_LOG"
+            exit 1
+          fi
+          echo 'Emulator-Bibliotheken vollstaendig.' | tee -a "$CI_LOG"
+
       - name: Create AVD
         run: |
           set -euo pipefail
