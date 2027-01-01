@@ -26,3 +26,13 @@
   Build ausdrücklich ausführbar. Host: 25 Python-Tests, `sh -n`, SHA256SUMS,
   XML/Ressourcen, 22/22 IDs und Java-Lexical-Balance bestanden. Lokal stehen ein
   echter Java-/Android-/Emulator-/Geraetenachweis noch aus; CI wird separat ausgewiesen.
+- 2027-01-01 CI- und Emulatornachweis: Alle drei Workflows sind auf
+  `14c82bc53935de0a606532a7207971c8eb9bebe8` gruen (host-checks #14 12 s,
+  android-build-diagnose #11 2 m 9 s, android-build-and-emulator #14 5 m 46 s mit
+  6 instrumentierten Tests auf `emulator-5554` und Start-Smoke-Test). Der Weg
+  dorthin brauchte echte Fixes: `keySet()` im Android-JSON, `ErrnoException` um
+  `Os.getuid()`, Lint-`StringFormatMatches` in `psi_state`, R8-`-dontwarn` fuer
+  Error-Prone- und `javax.lang.model`-Metadaten sowie ein eigener Emulator-Start
+  (PATH, libpulse0, LD_LIBRARY_PATH). Der Fehlerweg lief ueber
+  Workflow-Issues, weil fremde Action-Logs nicht lesbar sind. Offen bleiben
+  Geraeteabnahme auf dem TB336FU, Shizuku, PSI und P5 bis P7.

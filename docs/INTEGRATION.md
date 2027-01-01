@@ -18,19 +18,46 @@ allein erzeugt.
 
 ## CI- und Export-Stand
 
-- Vor dem Export-Härtungs-Commit stand `main` auf `c3e34f1775d415e05a21ff47c29f82fe712637af`.
-  `host-checks` #1 war erfolgreich; `android-build-and-emulator` #1 wurde zuletzt als
-  laufend angezeigt. Ein Android-, Emulator- oder APK-Erfolg ist dadurch nicht belegt.
-- Der Export-Snapshot-Fix und der CI-Hinweis `chmod +x ./gradlew` sind mit diesem
-  Integrationsstand enthalten. Der neue Android-Lauf ist ein eigener, noch abzuwartender
-  Nachweis und wird nicht vorweggenommen.
-- Der Export pausiert periodische Callbacks während der Vorschau, ohne das Live-Fenster
-  zu schliessen. SAF verwendet ausschliesslich den vorher validierten Payload. Sample-,
-  Baseline- und Boot-Bindung werden erneut geprueft; echte Quellen-, Mess- oder
-  Baseline-Aenderungen invalidieren den Export. Abbruch, Fehler und Ergebniswege räumen
-  Snapshot und Picker-Flag auf. Ein neuer Live-Fensterstart erfolgt nach der Rückkehr.
-- Diese Lebenszyklus-Änderung ist statisch geprueft, aber noch nicht durch einen echten
-  Android-Lauf verifiziert. Sie wird nicht als Runtime-Erfolg ausgegeben.
+Stand: alle drei GitHub-Workflows sind auf Commit
+`14c82bc53935de0a606532a7207971c8eb9bebe8` erfolgreich gelaufen.
+
+| Workflow | Lauf | Dauer | Belegt |
+| --- | --- | --- | --- |
+| `host-checks` | #14 | 12 s | Python-Tests, `sh -n` fuer beide Skripte, Java-Core-Pruefung, SHA256SUMS |
+| `android-build-diagnose` | #11 | 2 m 9 s | `:core:test`, `:app:testDebugUnitTest`, `:app:testReleaseUnitTest`, `lintDebug`, `lintRelease`, Debug- und Release-APK |
+| `android-build-and-emulator` | #14 | 5 m 46 s | AVD `ozm-api36` (API 36, google_apis, x86_64), Boot bis `sys.boot_completed`, Build, Unit-Tests, Lint, 6 instrumentierte Tests auf `emulator-5554`, Start-Smoke-Test der Debug-APK |
+
+Alle drei Laeufe laden Artefakte hoch (APKs, Berichte, Testergebnisse,
+Screenshot, CI-Log). Der Emulator-Workflow startet Emulator und Tests in eigenen
+Schritten, weil die Logs der zuvor genutzten Fremd-Action nicht lesbar waren; bei
+Fehlschlag veroeffentlicht er ein sanitiztes Issue mit Emulator-Log und
+Test-XML. Derselbe Mechanismus hat die Fehlerkette bis zum gruenen Lauf
+aufgeklaert.
+
+Der Build hat vier echte Portabilitaets- und Konfigurationsfehler sichtbar
+gemacht, die statische Pruefungen nicht finden konnten:
+
+1. `JSONObject.keySet()` existiert im Android-SDK nicht (nur im JVM-Testartefakt
+   `org.json:json`); ersetzt durch `JsonKeys.keys(...)`.
+2. `Os.getuid()` wirft keine `ErrnoException`; die catch-Bloecke in
+   `DeviceReader` und `ShellProbe` waren nicht kompilierbar.
+3. Lint `StringFormatMatches`: `psi_state` erwartet `%s`, erhielt `Long`.
+4. R8 im Test-APK brauchte `-dontwarn` fuer Error-Prone- und
+   `javax.lang.model`-Metadaten.
+
+Diese Nachweise sind Build-, Test- und Emulator-Evidenz. Sie ersetzen keinen
+Geraetenachweis: der Emulator ist x86_64 mit API 36, das Zielgeraet ist ein
+TB336FU mit arm64 und Kernel 5.15.185; Shizuku, `/proc/pressure/memory` und
+Swap-Verhalten sind damit nicht abgenommen.
+
+Der Export pausiert periodische Callbacks waehrend der Vorschau, ohne das
+Live-Fenster zu schliessen. SAF verwendet ausschliesslich den vorher validierten
+Payload. Sample-, Baseline- und Boot-Bindung werden erneut geprueft; echte
+Quellen-, Mess- oder Baseline-Aenderungen invalidieren den Export. Abbruch,
+Fehler und Ergebniswege raeumen Snapshot und Picker-Flag auf. Ein neuer
+Live-Fensterstart erfolgt nach der Rueckkehr. Diese Lebenszyklus-Aenderung ist
+durch Build und Lint gedeckt; ein Geraete- oder UI-Lauf auf dem TB336FU steht
+weiterhin aus.
 
 ## Implementierte Integrationsgrenzen
 

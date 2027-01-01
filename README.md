@@ -39,6 +39,10 @@ sha256sum -c SHA256SUMS
 ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
+Dieselben Schritte und die Geraeteinstallation buendelt `./tools/dev-loop.sh`
+(`--host`, `--build`, `--instrumented`, `--device`); Details in
+[Lokale Entwicklung](docs/LOCAL-DEV.md).
+
 Für die Offline-Reproduktion mit den eigenen Originalarchiven:
 
 ```sh
@@ -78,8 +82,16 @@ Auf dem Geraet:
 - `app/src/androidTest/`: echte Android-Smoke-Tests fuer lokale Capture, Activity-
   Neuerstellung und SAF-Intent. Sie sind keine Shizuku-, Root- oder Swap-Abnahme.
 - `.github/workflows/host.yml`: Python, Shell, Java-Kern und Hashpruefungen.
-- `.github/workflows/android.yml`: Gradle-Build, Unit-Tests, Lint und API-36-
-  Emulator-Instrumentierung mit gepinnten Actions.
+- `.github/workflows/android-diagnose.yml`: Android-Build, Unit-Tests und Lint
+  ohne Emulator; bei Fehlschlag ein sanitiztes Log als Issue.
+- `.github/workflows/android.yml`: eigener AVD-/Emulator-Start, Gradle-Build,
+  Unit-Tests, Lint, instrumentierte Tests und Start-Smoke-Test auf API 36; bei
+  Fehlschlag ein sanitiztes Log als Issue.
+- `tools/dev-loop.sh`: lokale Schleife fuer Host-, Build-, Instrumentierungs- und
+  Geraeteschritte.
+- Stand `14c82bc`: alle drei Workflows gruen, darunter 6 instrumentierte Tests auf
+  `emulator-5554`. Das ist Build- und Emulator-Evidenz, kein Geraetenachweis fuer
+  das TB336FU.
 
 Geraetespezifische A02 bis A05, A07, A09 und A10 sowie der Laborbereich L01 bis L11
 benoetigen einen ausdruecklich ausgewaehlten Zielgeraete- oder Laborlauf und duerfen nicht
