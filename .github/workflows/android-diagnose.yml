@@ -1,0 +1,100 @@
+name: android-build-diagnose
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: android-build-diagnose-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+
+      - name: Install API 36 platform and build tools
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+
+      - name: Build, unit-test and lint without an emulator
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          python3 -c 'import sys; assert sys.version_info >= (3, 11)'
+          ./gradlew --no-daemon --stacktrace --console=plain \
+            :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            2>&1 | tee /tmp/android-build.log
+
+      - name: Release unit tests, lint and APK
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace --console=plain \
+            :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+            2>&1 | tee -a /tmp/android-build.log
+
+      - name: Record APK hashes
+        run: |
+          set -euo pipefail
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Publish build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-build-diagnose-evidence
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/reports/**
+            app/build/test-results/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish sanitized failure summary as issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          touch /tmp/android-build.log
+          {
+            echo "Automatischer Android-Build-Nachweis für Commit \`$COMMIT_SHA\`."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo '```text'
+            tail -c 55000 /tmp/android-build.log \
+              | sed -E 's/\x1B\[[0-9;]*[mK]//g; s#/home/runner/work/[^ ]+#<workspace>#g; s#/opt/hostedtoolcache/[^ ]+#<toolcache>#g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email>/g; s/(ghp_|github_pat_)[A-Za-z0-9_]+/<token>/g'
+            echo '```'
+          } > /tmp/android-issue.md
+          title="CI diagnostic build failed: ${COMMIT_SHA:0:12}"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file /tmp/android-issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file /tmp/android-issue.md
+          fi
