@@ -6,3 +6,4 @@
 # R8 wertet sie beim Minimieren des Test-APKs als fehlende Klassen.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+-dontwarn javax.lang.model.**
