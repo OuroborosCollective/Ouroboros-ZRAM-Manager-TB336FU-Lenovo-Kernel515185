@@ -3,7 +3,6 @@ package org.ouroboroscollective.ozm;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Binder;
-import android.system.ErrnoException;
 import android.system.Os;
 
 import org.ouroboroscollective.ozm.core.SampleStatus;
@@ -60,22 +59,14 @@ public final class ShellProbe extends IReadProbe.Stub {
         int caller = Binder.getCallingUid();
         if (caller != allowedUid && caller != 2000)
             throw new SecurityException("WRONG_CALLER");
-        try {
-            if (Os.getuid() != 2000) throw new SecurityException("WRONG_UID");
-        } catch (ErrnoException e) {
-            throw new SecurityException("UID_ERROR", e);
-        }
+        if (Os.getuid() != 2000) throw new SecurityException("WRONG_UID");
         if (destroyed.compareAndSet(false, true)) System.exit(0);
     }
 
     private void guard() {
         if (destroyed.get()) throw new SecurityException("DESTROYED");
-        try {
-            if (Os.getuid() != 2000 || Binder.getCallingUid() != allowedUid)
-                throw new SecurityException("WRONG_CALLER");
-        } catch (ErrnoException e) {
-            throw new SecurityException("UID_ERROR", e);
-        }
+        if (Os.getuid() != 2000 || Binder.getCallingUid() != allowedUid)
+            throw new SecurityException("WRONG_CALLER");
     }
 
     private static String encode(SampleCodec.Sample sample, boolean requireIdentity) {

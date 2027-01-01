@@ -4,7 +4,6 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Build;
 import android.os.SystemClock;
-import android.system.ErrnoException;
 import android.system.Os;
 
 import org.ouroboroscollective.ozm.core.MemoryFacts;
@@ -160,13 +159,8 @@ public final class DeviceReader {
                 Integer.toString(Build.VERSION.SDK_INT), "RAW", "IDENTITY"));
         fields.put("app_version", SampleCodec.Field.ok(
                 safeVersion(BuildConfig.VERSION_NAME), "RAW", "IDENTITY"));
-        try {
-            fields.put("process_uid", SampleCodec.Field.ok(
-                    Integer.toString(Os.getuid()), "RAW", "IDENTITY"));
-        } catch (ErrnoException e) {
-            fields.put("process_uid", SampleCodec.Field.error(
-                    SampleStatus.IO_ERROR, "RAW", "IDENTITY"));
-        }
+        fields.put("process_uid", SampleCodec.Field.ok(
+                Integer.toString(Os.getuid()), "RAW", "IDENTITY"));
         NodeReader.Result status = NodeReader.read(NodeReader.Node.SELF_STATUS);
         if (status.status() != SampleStatus.OK) {
             putResult(fields, "cap_eff", status, "RAW", "IDENTITY");
