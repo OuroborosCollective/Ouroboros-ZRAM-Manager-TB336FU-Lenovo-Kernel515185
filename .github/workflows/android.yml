@@ -65,14 +65,12 @@ jobs:
             libpulse0 libasound2t64 libxcomposite1 libxi6 libxtst6 libnss3 \
             || sudo apt-get install -y --no-install-recommends \
               libpulse0 libasound2 libxcomposite1 libxi6 libxtst6 libnss3
+          # Der Emulator bringt eigene Bibliotheken unter emulator/lib64 mit und
+          # loest sie ueber RUNPATH auf. ldd meldet diese ohne gesetzten Suchpfad
+          # als fehlend, deshalb ist die Liste hier nur informativ.
           qemu="${ANDROID_HOME}/emulator/qemu/linux-x86_64/qemu-system-x86_64"
-          missing="$(ldd "$qemu" | grep 'not found' || true)"
-          if [ -n "$missing" ]; then
-            echo "Fehlende Bibliotheken fuer den Emulator:" | tee -a "$CI_LOG"
-            echo "$missing" | tee -a "$CI_LOG"
-            exit 1
-          fi
-          echo 'Emulator-Bibliotheken vollstaendig.' | tee -a "$CI_LOG"
+          LD_LIBRARY_PATH="${ANDROID_HOME}/emulator/lib64" ldd "$qemu" \
+            | grep 'not found' | tee -a "$CI_LOG" || true
 
       - name: Create AVD
         run: |
@@ -91,10 +89,18 @@ jobs:
             exit 1
           fi
           "$emulator_bin" -version 2>&1 | head -3 | tee -a "$CI_LOG"
+          export LD_LIBRARY_PATH="${ANDROID_HOME}/emulator/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           nohup "$emulator_bin" -avd "${AVD_NAME}" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -accel on -camera-back none \
             > "$EMULATOR_LOG" 2>&1 &
+          emulator_pid=$!
+          sleep 15
+          if ! kill -0 "$emulator_pid" 2>/dev/null; then
+            echo 'Emulator-Prozess ist innerhalb von 15 s beendet.' | tee -a "$CI_LOG"
+            tail -n 100 "$EMULATOR_LOG" | tee -a "$CI_LOG"
+            exit 1
+          fi
           deadline=$(( SECONDS + 480 ))
           until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
             if [ "$SECONDS" -ge "$deadline" ]; then
