@@ -1,0 +1,88 @@
+project_name: "OuroborosZramManager"
+
+# Stable servers for the current source inventory. Java is the primary language.
+# Optional Gradle Kotlin DSL and JSON support belongs in project.local.yml.
+language_servers: ["java", "python", "bash", "yaml"]
+
+encoding: "utf-8"
+# Also pass --language-backend LSP and --agent-interface tools at process launch.
+# Both settings are fixed at startup; later activation must not switch to REPL.
+language_backend: LSP
+agent_interface: tools
+
+# Deliberately empty: project activation must not execute a repository-supplied command.
+activation_command:
+activation_command_timeout: 180
+line_ending: "lf"
+
+ignore_all_files_in_gitignore: true
+ls_idle_shutdown_minutes:
+ls_workspace_folders: ["."]
+ls_additional_workspace_folders: []
+ls_file_system_sync_strategy: full
+
+# These Java settings are honored only for an exactly trusted local project root.
+ls_specific_settings:
+  java:
+    gradle_wrapper_enabled: true
+    gradle_import_enabled: true
+    maven_import_enabled: false
+    update_build_configuration: "disabled"
+    autobuild_enabled: false
+    null_analysis_mode: "disabled"
+
+# Keep build products, local credentials and device evidence out of the symbol index.
+ignored_paths:
+  - ".gradle/**"
+  - "**/.gradle/**"
+  - "**/build/**"
+  - "out/**"
+  - "evidence/**"
+  - "local.properties"
+  - "*.jks"
+  - "*.keystore"
+  - "**/bugreport-*.zip"
+  - "messung-a.json"
+  - "*.jsonl"
+  - "**/*.apk"
+  - "**/*.aab"
+  - "**/__pycache__/**"
+  - "**/*.pyc"
+  - "**/.pytest_cache/**"
+  - "**/.mypy_cache/**"
+  - "**/.ruff_cache/**"
+  - ".serena/cache/**"
+  - ".serena/logs/**"
+
+read_only: true
+# Verify the actual tools/list after startup. Older Serena versions could advertise
+# editing tools while refusing calls; upgrade if any editing tool remains visible.
+excluded_tools:
+  - execute_shell_command
+  - ToolMarkerCanEdit
+included_optional_tools: []
+fixed_tools: []
+excluded_apis: []
+included_apis: []
+
+# Onboarding can write memories. The tool exclusions above remain the actual boundary,
+# because global base modes cannot be removed by a project configuration.
+default_modes: ["no-onboarding"]
+added_modes: []
+
+initial_prompt: |
+  Project: Ouroboros ZRAM Manager for Lenovo TB336FU, Android 16/API 36.
+  Read-only diagnostic code only. Never run or suggest swapon, swapoff, setprop,
+  settings put, su, deletion of foreign files, or P5-P7 laboratory changes.
+  Use fixed allow-lists, bounded reads, strict validation and redaction.
+  Do not expose raw bugreports, secrets, serial numbers, MAC/IP addresses,
+  pairing codes, full device fingerprints, logcat, app lists or swap paths.
+  Claim is not evidence: distinguish static configuration, MCP transport,
+  LSP symbol results, Android classpath resolution, host tests, Android builds,
+  emulator tests and physical-device evidence.
+  XML and AIDL are text-only here. No C++ sources are present.
+  Gradle Kotlin DSL and JSON support are optional local overrides.
+
+symbol_info_budget:
+read_only_memory_patterns: [".*"]
+ignored_memory_patterns: []
